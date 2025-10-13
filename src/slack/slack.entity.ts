@@ -1,29 +1,28 @@
-import { Entity, Column, PrimaryGeneratedColumn, Index } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
 @Entity('slack_installations')
 export class SlackInstallation {
     @PrimaryGeneratedColumn('uuid')
     id: string;
 
-    @Index({ unique: true })
-    @Column()
-    teamId: string;
+    @Column({ unique: true })
+    team_id: string;
 
     @Column()
-    teamName: string;
+    team_name: string;
 
     @Column()
-    botUserId: string;
-
-    @Column()
-    botToken: string;
+    access_token: string;
 
     @Column({ nullable: true })
-    installedByUserId: string;
+    bot_user_id: string;
 
-    @Column({ type: 'json', nullable: true })
-    raw: any;
+    @Column({ default: false })
+    is_active: boolean;
 
-    @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
-    createdAt: Date;
+    @CreateDateColumn()
+    created_at: Date;
+
+    @UpdateDateColumn()
+    updated_at: Date;
 }
