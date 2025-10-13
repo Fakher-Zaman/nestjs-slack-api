@@ -1,57 +1,83 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Repository } from 'typeorm';
-import { InjectRepository } from '@nestjs/typeorm';
-import { SlackInstallation } from './slack.entity';
-import axios from 'axios';
+import { ConfigService } from '@nestjs/config';
+import { HttpService } from '@nestjs/axios';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { firstValueFrom } from 'rxjs';
 
 @Injectable()
 export class SlackService {
-    private logger = new Logger(SlackService.name);
-    constructor(
-        @InjectRepository(SlackInstallation)
-        private repo: Repository<SlackInstallation>,
-    ) { }
+    private readonly logger = new Logger(SlackService.name);
 
-    async upsertInstallation(payload: any) {
-        // payload is full oauth.v2.access response
-        const teamId = payload.team?.id || payload.team_id;
-        const teamName = payload.team?.name || payload.team_name || 'Unknown';
-        const botToken = payload.access_token; // v2 returns access_token that is bot token usually
-        const botUserId = payload.bot_user_id || payload.bot?.bot_user_id || null;
-        const installedBy = payload.authed_user?.id || null;
+    constructor(private readonly config: ConfigService, private readonly http: HttpService) { }
 
-        let inst = await this.repo.findOne({ where: { teamId } });
-        if (!inst) {
-            inst = this.repo.create({
-                teamId,
-                teamName,
-                botUserId,
-                botToken,
-                installedByUserId: installedBy,
-                raw: payload,
-            });
-        } else {
-            inst.botToken = botToken;
-            inst.botUserId = botUserId;
-            inst.teamName = teamName;
-            inst.raw = payload;
-        }
-        await this.repo.save(inst);
-        return inst;
+    generateOAuthUrl(): string {
+        const clientId = this.config.get('SLACK_CLIENT_ID');
+        const redirectUri = this.config.get('SLACK_REDIRECT_URI');
+        const scopes = encodeURIComponent('chat:write,channels:history,app_mentions:read,users:read');
+        return `https://slack.com/oauth/v2/authorize?client_id=${clientId}&scope=${scopes}&redirect_uri=${redirectUri}`;
     }
 
-    async findInstallationByTeamId(teamId: string) {
-        return this.repo.findOne({ where: { teamId } });
-    }
+    async exchangeCodeForToken(code: string) {
+        const clientId = this.config.get('SLACK_CLIENT_ID');
+        const clientSecret = this.config.get('SLACK_CLIENT_SECRET');
+        const redirectUri = this.config.get('SLACK_REDIRECT_URI');
 
-    async postMessage(botToken: string, channel: string, text: string) {
-        const r = await axios.post('https://slack.com/api/chat.postMessage',
-            { channel, text },
-            { headers: { Authorization: `Bearer ${botToken}`, 'Content-Type': 'application/json' } }
+        const tokenResponse = await firstValueFrom(
+            this.http.post('https://slack.com/api/oauth.v2.access', null, {
+                params: {
+                    client_id: clientId,
+                    client_secret: clientSecret,
+                    code,
+                    redirect_uri: redirectUri,
+                },
+            })
         );
-        if (!r.data.ok) {
-            this.logger.warn('Slack postMessage failed: ' + JSON.stringify(r.data));
+
+        const data = tokenResponse.data;
+
+        if (!data.ok) {
+            this.logger.error('Slack OAuth failed', data);
+            throw new Error('Slack OAuth failed');
         }
-        return r.data;
+
+        // Store tenant info in your DB
+        const tenantData = {
+            team_id: data.team.id,
+            team_name: data.team.name,
+            access_token: data.access_token,
+            bot_user_id: data.bot_user_id,
+        };
+
+        // TODO: Save tenantData to your database
+        this.logger.log(`Tenant connected: ${data.team.name}`);
+
+        return tenantData;
+    }
+
+    verifySlackRequest(rawBody: string, signature: string, timestamp: string): boolean {
+        const signingSecret = this.config.get('SLACK_SIGNING_SECRET');
+        const time = Math.floor(Date.now() / 1000);
+        if (Math.abs(time - Number(timestamp)) > 300) return false; // prevent replay attacks
+
+        const sigBase = `v0:${timestamp}:${rawBody}`;
+        const mySignature = `v0=${createHmac('sha256', signingSecret).update(sigBase).digest('hex')}`;
+
+        try {
+            return timingSafeEqual(Buffer.from(mySignature), Buffer.from(signature));
+        } catch {
+            return false;
+        }
+    }
+
+    async processEvent(event: any) {
+        this.logger.log(`Received Slack event: ${JSON.stringify(event)}`);
+
+        if (event.event?.type === 'app_mention') {
+            const user = event.event.user;
+            const channel = event.event.channel;
+
+            // Here you can later integrate tenant-based AI or other responses
+            this.logger.log(`User ${user} mentioned the app in channel ${channel}`);
+        }
     }
 }

@@ -6,7 +6,6 @@ import { SlackModule } from './slack/slack.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Users } from './users/users.entity';
-import { AiModule } from './ai/ai.module';
 import { SlackInstallation } from './slack/slack.entity';
 
 @Module({
@@ -30,8 +29,7 @@ import { SlackInstallation } from './slack/slack.entity';
       inject: [ConfigService],
     }),
     UsersModule,
-    SlackModule,
-    AiModule
+    SlackModule  
   ],
   controllers: [AppController],
   providers: [AppService],
