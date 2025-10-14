@@ -7,6 +7,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Users } from './users/users.entity';
 import { SlackInstallation } from './slack/slack.entity';
+import { ConversationLog } from './slack/entities/conversation-log.entity';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { SlackInstallation } from './slack/slack.entity';
         username: configService.get('DB_USERNAME'),
         password: configService.get('DB_PASSWORD'),
         database: configService.get('DB_DATABASE'),
-        entities: [Users, SlackInstallation],
+        entities: [Users, SlackInstallation, ConversationLog],
         synchronize: configService.get<boolean>('DB_SYNC'),
       }),
       inject: [ConfigService],
