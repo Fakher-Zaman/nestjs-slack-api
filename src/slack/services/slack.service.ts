@@ -54,6 +54,8 @@ export class SlackService {
             throw new Error(`Slack OAuth failed: ${data.error || 'Missing required data'}`);
         }
 
+        console.log(`Slack oauth token response is: ${JSON.stringify(data)}`);
+
         // Save or update tenant info in DB
         let installation = await this.installationRepo.findOne({ where: { team_id: data.team.id } });
         if (installation) {
