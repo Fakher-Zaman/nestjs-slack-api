@@ -2,15 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
-
-export interface RagContext {
-    teamId: string;
-    userId: string;
-    userName?: string;
-    userEmail?: string;
-    channelId: string;
-    message: string;
-}
+import { RagContextDto, RagResponseDto } from '../dto';
 
 @Injectable()
 export class RagService {
@@ -21,17 +13,17 @@ export class RagService {
         private readonly config: ConfigService,
     ) { }
 
-    async getResponse(context: RagContext): Promise<string> {
+    async getResponse(context: RagContextDto): Promise<string> {
         const ragApiUrl = this.config.get('RAG_API_URL');
 
         // If RAG API URL is configured, call it
         if (ragApiUrl) {
             try {
-                this.logger.log(`🤖 Calling RAG API: ${ragApiUrl}`);
+                this.logger.log(`Calling RAG API: ${ragApiUrl}`);
                 const response = await firstValueFrom(
-                    this.http.post(ragApiUrl, context, { timeout: 10000 })
+                    this.http.post<RagResponseDto>(ragApiUrl, context, { timeout: 10000 })
                 );
-                return response.data.message || response.data.response || 'No response from RAG API';
+                return response.data.message || 'No response from RAG API';
             } catch (error) {
                 this.logger.error(`RAG API error: ${error.message}`);
                 return this.getMockResponse(context);
@@ -42,7 +34,7 @@ export class RagService {
         return this.getMockResponse(context);
     }
 
-    private getMockResponse(context: RagContext): string {
+    private getMockResponse(context: RagContextDto): string {
         const responses = [
             `Hi ${context.userName || 'there'}! I received your message: "${context.message}". This is a mock RAG response. I'm here to help!`,
             `Thanks for reaching out! Your query about "${context.message}" has been noted. This is a simulated response from the RAG system.`,

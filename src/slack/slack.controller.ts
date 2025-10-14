@@ -1,5 +1,6 @@
-import { Controller, Get, Query, Post, Req, Res, Headers } from '@nestjs/common';
-import { SlackService } from './slack.service';
+import { Controller, Get, Query, Post, Req, Res, Headers, Body, HttpCode, HttpStatus } from '@nestjs/common';
+import { SlackService } from './services/slack.service';
+import { OAuthCallbackDto, SlackEventDto } from './dto';
 import type { Response } from 'express';
 
 @Controller('slack')
@@ -15,21 +16,24 @@ export class SlackController {
 
     // Step 2: Slack redirects here after OAuth authorization
     @Get('oauth/callback')
-    async oauthCallback(@Query() query: any, @Res() res: Response) {
-        const { code } = query;
-        const result = await this.slackService.exchangeCodeForToken(code);
+    async oauthCallback(@Query() query: OAuthCallbackDto, @Res() res: Response) {
+        const result = await this.slackService.exchangeCodeForToken(query.code);
         return res.json(result);
     }
 
     // Step 3: Slack event subscription endpoint (for messages, mentions, etc.)
     @Post('events')
-    async handleSlackEvent(@Req() req, @Headers('x-slack-signature') signature: string, @Headers('x-slack-request-timestamp') timestamp: string) {
+    @HttpCode(HttpStatus.OK)
+    async handleSlackEvent(
+        @Req() req,
+        @Body() event: SlackEventDto,
+        @Headers('x-slack-signature') signature: string,
+        @Headers('x-slack-request-timestamp') timestamp: string
+    ) {
         // Verify signature
         if (!this.slackService.verifySlackRequest(req.rawBody, signature, timestamp)) {
             return { status: 403, message: 'Invalid signature' };
         }
-
-        const event = req.body;
 
         // Handle Slack URL verification
         if (event.type === 'url_verification') {

@@ -5,9 +5,17 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { firstValueFrom } from 'rxjs';
-import { SlackInstallation } from './slack.entity';
-import { ConversationLog } from './entities/conversation-log.entity';
-import { RagService } from './services/rag.service';
+import { SlackInstallation, ConversationLog } from '../entities';
+import { RagService } from './rag.service';
+import {
+    OAuthResponseDto,
+    UserInfoDto,
+    SlackMessageResponseDto,
+    SendMessageDto,
+    RagContextDto,
+    SlackEventDto,
+    SlackMessageEventDto
+} from '../dto';
 
 @Injectable()
 export class SlackService {
@@ -30,26 +38,30 @@ export class SlackService {
         return `https://slack.com/oauth/v2/authorize?client_id=${clientId}&scope=${scopes}&redirect_uri=${redirectUri}`;
     }
 
-    async exchangeCodeForToken(code: string) {
+    async exchangeCodeForToken(code: string): Promise<SlackInstallation> {
         const clientId = this.config.get('SLACK_CLIENT_ID');
         const clientSecret = this.config.get('SLACK_CLIENT_SECRET');
         const redirectUri = this.config.get('SLACK_REDIRECT_URI');
 
         const response = await firstValueFrom(
-            this.http.post('https://slack.com/api/oauth.v2.access', null, {
+            this.http.post<OAuthResponseDto>('https://slack.com/api/oauth.v2.access', null, {
                 params: { client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri },
             }),
         );
 
         const data = response.data;
-        if (!data.ok) throw new Error(`Slack OAuth failed: ${JSON.stringify(data)}`);
+        if (!data.ok || !data.team || !data.access_token) {
+            throw new Error(`Slack OAuth failed: ${data.error || 'Missing required data'}`);
+        }
 
         // Save or update tenant info in DB
         let installation = await this.installationRepo.findOne({ where: { team_id: data.team.id } });
         if (installation) {
             installation.access_token = data.access_token;
             installation.team_name = data.team.name;
-            installation.bot_user_id = data.bot_user_id;
+            if (data.bot_user_id) {
+                installation.bot_user_id = data.bot_user_id;
+            }
             installation.is_active = true;
         } else {
             installation = this.installationRepo.create({
@@ -78,7 +90,7 @@ export class SlackService {
         }
     }
 
-    async processEvent(event: any) {
+    async processEvent(event: SlackEventDto): Promise<void> {
         this.logger.log(`Slack Event: ${JSON.stringify(event)}`);
 
         // Handle message events
@@ -92,8 +104,13 @@ export class SlackService {
         }
     }
 
-    private async handleMessage(messageEvent: any) {
+    private async handleMessage(messageEvent: SlackMessageEventDto): Promise<void> {
         const { text, user, channel, ts, thread_ts, team } = messageEvent;
+
+        if (!team) {
+            this.logger.warn(`No team ID in message event`);
+            return;
+        }
 
         this.logger.log(`Message from user ${user}: ${text}`);
 
@@ -108,14 +125,16 @@ export class SlackService {
         const userInfo = await this.getUserInfo(installation.access_token, user);
 
         // Call RAG API with full context
-        const ragResponse = await this.ragService.getResponse({
+        const ragContext: RagContextDto = {
             teamId: team,
             userId: user,
             userName: userInfo?.real_name || userInfo?.name,
             userEmail: userInfo?.profile?.email,
             channelId: channel,
             message: text,
-        });
+        };
+
+        const ragResponse = await this.ragService.getResponse(ragContext);
 
         // Send response to Slack
         const responseTs = await this.sendMessage(
@@ -142,8 +161,13 @@ export class SlackService {
         this.logger.log(`Response sent and logged`);
     }
 
-    private async handleAppMention(mentionEvent: any) {
+    private async handleAppMention(mentionEvent: SlackMessageEventDto): Promise<void> {
         const { text, user, channel, ts, thread_ts, team } = mentionEvent;
+
+        if (!team) {
+            this.logger.warn(`No team ID in mention event`);
+            return;
+        }
 
         this.logger.log(`App mentioned by user ${user}: ${text}`);
 
@@ -161,14 +185,16 @@ export class SlackService {
         const cleanText = text.replace(/<@[A-Z0-9]+>/g, '').trim();
 
         // Call RAG API with full context
-        const ragResponse = await this.ragService.getResponse({
+        const ragContext: RagContextDto = {
             teamId: team,
             userId: user,
             userName: userInfo?.real_name || userInfo?.name,
             userEmail: userInfo?.profile?.email,
             channelId: channel,
             message: cleanText,
-        });
+        };
+
+        const ragResponse = await this.ragService.getResponse(ragContext);
 
         // Send response to Slack
         const responseTs = await this.sendMessage(
@@ -195,10 +221,10 @@ export class SlackService {
         this.logger.log(`Response sent and logged`);
     }
 
-    private async getUserInfo(accessToken: string, userId: string): Promise<any> {
+    private async getUserInfo(accessToken: string, userId: string): Promise<UserInfoDto | null> {
         try {
             const response = await firstValueFrom(
-                this.http.get('https://slack.com/api/users.info', {
+                this.http.get<{ ok: boolean; user: UserInfoDto }>('https://slack.com/api/users.info', {
                     params: { user: userId },
                     headers: { Authorization: `Bearer ${accessToken}` },
                 })
@@ -213,23 +239,30 @@ export class SlackService {
         return null;
     }
 
-    private async sendMessage(accessToken: string, channel: string, text: string, threadTs?: string): Promise<string | null> {
+    private async sendMessage(
+        accessToken: string,
+        channel: string,
+        text: string,
+        threadTs?: string
+    ): Promise<string | null> {
         try {
+            const messageDto: SendMessageDto = {
+                channel,
+                text,
+                thread_ts: threadTs,
+            };
+
             const response = await firstValueFrom(
-                this.http.post(
+                this.http.post<SlackMessageResponseDto>(
                     'https://slack.com/api/chat.postMessage',
-                    {
-                        channel,
-                        text,
-                        thread_ts: threadTs,
-                    },
+                    messageDto,
                     {
                         headers: { Authorization: `Bearer ${accessToken}` },
                     }
                 )
             );
 
-            if (response.data.ok) {
+            if (response.data.ok && response.data.ts) {
                 return response.data.ts;
             } else {
                 this.logger.error(`Failed to send message: ${response.data.error}`);
@@ -240,7 +273,7 @@ export class SlackService {
         return null;
     }
 
-    private async logConversation(data: Partial<ConversationLog>) {
+    private async logConversation(data: Partial<ConversationLog>): Promise<void> {
         try {
             const log = this.conversationRepo.create(data);
             await this.conversationRepo.save(log);

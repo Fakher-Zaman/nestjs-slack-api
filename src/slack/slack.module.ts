@@ -1,15 +1,17 @@
 import { Module } from '@nestjs/common';
-import { SlackController } from './slack.controller';
 import { HttpModule } from '@nestjs/axios';
-import { SlackService } from './slack.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { SlackInstallation } from './slack.entity';
-import { ConversationLog } from './entities/conversation-log.entity';
-import { RagService } from './services/rag.service';
+import { SlackController } from './slack.controller';
+import { SlackService, RagService } from './services';
+import { SlackInstallation, ConversationLog } from './entities';
 
 @Module({
-  imports: [HttpModule, TypeOrmModule.forFeature([SlackInstallation, ConversationLog])],
+  imports: [
+    HttpModule,
+    TypeOrmModule.forFeature([SlackInstallation, ConversationLog])
+  ],
   controllers: [SlackController],
   providers: [SlackService, RagService],
+  exports: [SlackService, RagService],
 })
 export class SlackModule { }

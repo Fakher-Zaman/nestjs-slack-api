@@ -1,13 +1,12 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
 import { SlackModule } from './slack/slack.module';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Users } from './users/users.entity';
-import { SlackInstallation } from './slack/slack.entity';
-import { ConversationLog } from './slack/entities/conversation-log.entity';
+import { SlackInstallation, ConversationLog } from './slack/entities';
 
 @Module({
   imports: [
@@ -15,7 +14,6 @@ import { ConversationLog } from './slack/entities/conversation-log.entity';
       imports: [ConfigModule.forRoot({
         isGlobal: true,
         envFilePath: ".env.local",
-        // envFilePath: ".prod.env"
       })],
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
