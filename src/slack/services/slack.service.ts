@@ -123,6 +123,12 @@ export class SlackService {
             return;
         }
 
+        // Check if tenant is linked
+        if (!installation.tenant_id) {
+            await this.sendLinkAccountMessage(installation.access_token, channel, installation.id);
+            return;
+        }
+
         // Extract user context
         const userInfo = await this.getUserInfo(installation.access_token, user);
 
@@ -180,6 +186,12 @@ export class SlackService {
             return;
         }
 
+        // Check if tenant is linked
+        if (!installation.tenant_id) {
+            await this.sendLinkAccountMessage(installation.access_token, channel, installation.id);
+            return;
+        }
+
         // Extract user context
         const userInfo = await this.getUserInfo(installation.access_token, user);
 
@@ -221,6 +233,19 @@ export class SlackService {
         });
 
         this.logger.log(`Response sent and logged`);
+    }
+
+    async updateTenantId(installationId: string, tenantId: string): Promise<SlackInstallation> {
+        const installation = await this.installationRepo.findOne({ where: { id: installationId } });
+        if (!installation) {
+            throw new Error(`Slack installation not found with id: ${installationId}`);
+        }
+
+        installation.tenant_id = tenantId;
+        await this.installationRepo.save(installation);
+        
+        this.logger.log(`Tenant ID updated for installation ${installationId}: ${tenantId}`);
+        return installation;
     }
 
     private async getUserInfo(accessToken: string, userId: string): Promise<UserInfoDto | null> {
@@ -273,6 +298,54 @@ export class SlackService {
             this.logger.error(`Error sending message: ${error.message}`);
         }
         return null;
+    }
+
+    private async sendLinkAccountMessage(accessToken: string, channel: string, installationId: string): Promise<void> {
+        try {
+            const blocks = [
+                {
+                    "type": "section",
+                    "text": {
+                        "type": "mrkdwn",
+                        "text": ":link: *Link Your SmartDoc Account*\n\nTo start using Nexo Bot, you need to connect this Slack workspace to your SmartDoc tenant."
+                    }
+                },
+                {
+                    "type": "section",
+                    "text": {
+                        "type": "mrkdwn",
+                        "text": "Click the button below to authenticate with SmartDoc and establish the connection. Only admins can perform this action."
+                    }
+                },
+                {
+                    "type": "actions",
+                    "elements": [
+                        {
+                            "type": "button",
+                            "text": {
+                                "type": "plain_text",
+                                "text": "Link Account",
+                                "emoji": true
+                            },
+                            "style": "primary",
+                            "url": `http://localhost:8080/auth?slack_id=${installationId}`
+                        }
+                    ]
+                }
+            ];
+
+            await this.http.post('https://slack.com/api/chat.postMessage', {
+                channel,
+                blocks,
+                text: 'Link your SmartDoc account to use Nexo Bot'
+            }, {
+                headers: { Authorization: `Bearer ${accessToken}` }
+            }).toPromise();
+
+            this.logger.log('Link account message sent');
+        } catch (error) {
+            this.logger.error(`Error sending link account message: ${error.message}`);
+        }
     }
 
     private async logConversation(data: Partial<ConversationLog>): Promise<void> {

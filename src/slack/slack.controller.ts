@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Post, Req, Res, Headers, Body, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Query, Post, Req, Res, Headers, Body, HttpCode, HttpStatus, Param } from '@nestjs/common';
 import { SlackService } from './services/slack.service';
 import { OAuthCallbackDto, SlackEventDto } from './dto';
 import type { Response } from 'express';
@@ -18,7 +18,10 @@ export class SlackController {
     @Get('oauth/callback')
     async oauthCallback(@Query() query: OAuthCallbackDto, @Res() res: Response) {
         const result = await this.slackService.exchangeCodeForToken(query.code);
-        return res.json(result);
+        
+        // Redirect to SmartDoc Admin auth page with slack record id
+        const redirectUrl = `http://localhost:8080/auth?slack_id=${result.id}`;
+        return res.redirect(redirectUrl);
     }
 
     // Step 3: Slack event subscription endpoint (for messages, mentions, etc.)
@@ -43,5 +46,20 @@ export class SlackController {
         // Handle normal Slack events
         await this.slackService.processEvent(event);
         return { ok: true };
+    }
+
+    // Update tenant_id for a Slack installation
+    @Post('update-tenant/:id')
+    async updateTenantId(
+        @Param('id') id: string,
+        @Body() body: { tenantId: string },
+        @Res() res: Response
+    ) {
+        try {
+            const result = await this.slackService.updateTenantId(id, body.tenantId);
+            return res.json({ success: true, data: result });
+        } catch (error) {
+            return res.status(500).json({ success: false, error: error.message });
+        }
     }
 }

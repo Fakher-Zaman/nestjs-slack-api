@@ -7,6 +7,14 @@ async function bootstrap() {
     rawBody: true,
   });
 
+  // Enable CORS for frontend requests
+  app.enableCors({
+    origin: ['http://localhost:8080', 'https://844fd9ea0f27.ngrok-free.app'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-slack-signature', 'x-slack-request-timestamp'],
+    credentials: true,
+  });
+
   // Middleware to capture raw body for Slack signature verification
   app.use(json({ 
     verify: (req: any, res, buf) => {

@@ -17,8 +17,11 @@ export class SlackInstallation {
     @Column({ nullable: true })
     bot_user_id: string;
 
-    @Column({ default: false })
+@Column({ default: false })
     is_active: boolean;
+
+    @Column({ nullable: true })
+    tenant_id: string;
 
     @CreateDateColumn()
     created_at: Date;
