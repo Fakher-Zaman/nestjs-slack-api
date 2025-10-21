@@ -14,7 +14,8 @@ import {
     SendMessageDto,
     RagContextDto,
     SlackEventDto,
-    SlackMessageEventDto
+    SlackMessageEventDto,
+    SlackAppUninstalledEventDto
 } from '../dto';
 
 @Injectable()
@@ -246,6 +247,37 @@ export class SlackService {
         
         this.logger.log(`Tenant ID updated for installation ${installationId}: ${tenantId}`);
         return installation;
+    }
+
+    /**
+     * Handle app uninstalled event - delete the installation record from database
+     * @param teamId - The Slack team ID that uninstalled the app
+     */
+    async handleAppUninstalled(teamId: string): Promise<void> {
+        this.logger.log(`App uninstalled event received for team: ${teamId}`);
+        
+        try {
+            // Find the installation record by team_id
+            const installation = await this.installationRepo.findOne({ 
+                where: { team_id: teamId } 
+            });
+            
+            if (!installation) {
+                this.logger.warn(`No installation found for team ${teamId} during uninstall`);
+                return;
+            }
+            
+            this.logger.log(`Deleting installation record for team: ${installation.team_name} (${teamId})`);
+            
+            // Delete the installation record from the database
+            await this.installationRepo.remove(installation);
+            
+            this.logger.log(`Successfully deleted installation record for team ${teamId}`);
+            
+        } catch (error) {
+            this.logger.error(`Failed to handle app uninstall for team ${teamId}: ${error.message}`);
+            throw error;
+        }
     }
 
     private async getUserInfo(accessToken: string, userId: string): Promise<UserInfoDto | null> {

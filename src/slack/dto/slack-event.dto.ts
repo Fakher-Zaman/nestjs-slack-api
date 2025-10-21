@@ -4,7 +4,7 @@ export class SlackEventDto {
     type: string;
     team_id?: string;
     api_app_id?: string;
-    event?: SlackMessageEventDto;
+    event?: SlackMessageEventDto | SlackAppUninstalledEventDto;
     event_id?: string;
     event_time?: number;
 }
@@ -20,4 +20,9 @@ export class SlackMessageEventDto {
     team?: string;
     thread_ts?: string;
     bot_id?: string;
+}
+
+export class SlackAppUninstalledEventDto {
+    type: 'app_uninstalled';
+    event_ts: string;
 }

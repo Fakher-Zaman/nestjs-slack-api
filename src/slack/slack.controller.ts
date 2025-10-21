@@ -29,23 +29,33 @@ export class SlackController {
     @HttpCode(HttpStatus.OK)
     async handleSlackEvent(
         @Req() req,
-        @Body() event: SlackEventDto,
+        @Body() body: SlackEventDto,
         @Headers('x-slack-signature') signature: string,
-        @Headers('x-slack-request-timestamp') timestamp: string
+        @Headers('x-slack-request-timestamp') timestamp: string,
+        @Res() res: Response
     ) {
         // Verify signature
         if (!this.slackService.verifySlackRequest(req.rawBody, signature, timestamp)) {
-            return { status: 403, message: 'Invalid signature' };
+            return res.status(403).json({ status: 403, message: 'Invalid signature' });
         }
 
         // Handle Slack URL verification
-        if (event.type === 'url_verification') {
-            return event.challenge;
+        if (body.type === 'url_verification') {
+            return res.json({ challenge: body.challenge });
+        }
+
+        // Step 2: Handle uninstall event
+        if (body.event?.type === 'app_uninstalled') {
+            if (!body.team_id) {
+                return res.status(400).json({ error: 'Missing team_id in uninstall event' });
+            }
+            await this.slackService.handleAppUninstalled(body.team_id);
+            return res.sendStatus(200);
         }
 
         // Handle normal Slack events
-        await this.slackService.processEvent(event);
-        return { ok: true };
+        await this.slackService.processEvent(body);
+        return res.json({ ok: true });
     }
 
     // Update tenant_id for a Slack installation
