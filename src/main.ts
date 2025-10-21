@@ -9,7 +9,7 @@ async function bootstrap() {
 
   // Enable CORS for frontend requests
   app.enableCors({
-    origin: ['http://localhost:8080', 'https://844fd9ea0f27.ngrok-free.app'],
+    origin: ['http://localhost:8080', 'https://0944f0aa9ba9.ngrok-free.app'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-slack-signature', 'x-slack-request-timestamp'],
     credentials: true,

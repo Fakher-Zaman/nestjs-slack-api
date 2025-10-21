@@ -307,14 +307,14 @@ export class SlackService {
                     "type": "section",
                     "text": {
                         "type": "mrkdwn",
-                        "text": ":link: *Link Your SmartDoc Account*\n\nTo start using Nexo Bot, you need to connect this Slack workspace to your SmartDoc tenant."
+                        "text": ":wave: *Hi there!* I'm Nexo, your AI assistant."
                     }
                 },
                 {
                     "type": "section",
                     "text": {
                         "type": "mrkdwn",
-                        "text": "Click the button below to authenticate with SmartDoc and establish the connection. Only admins can perform this action."
+                        "text": "To get started and answer your questions, I need to connect this Slack workspace to your SmartDoc account. This is a one-time setup that enables me to provide personalized responses."
                     }
                 },
                 {
@@ -324,7 +324,7 @@ export class SlackService {
                             "type": "button",
                             "text": {
                                 "type": "plain_text",
-                                "text": "Link Account",
+                                "text": "🔗 Connect Account",
                                 "emoji": true
                             },
                             "style": "primary",
@@ -337,7 +337,7 @@ export class SlackService {
             await this.http.post('https://slack.com/api/chat.postMessage', {
                 channel,
                 blocks,
-                text: 'Link your SmartDoc account to use Nexo Bot'
+                text: '🔗 Connect your SmartDoc account to start using Nexo Bot'
             }, {
                 headers: { Authorization: `Bearer ${accessToken}` }
             }).toPromise();
