@@ -314,7 +314,7 @@ export class SlackService {
                     "type": "section",
                     "text": {
                         "type": "mrkdwn",
-                        "text": "To get started and answer your questions, I need to connect this Slack workspace to your SmartDoc account. This is a one-time setup that enables me to provide personalized responses."
+                        "text": "To get started and answer your questions, I need to connect this Slack workspace to your Docomi account. This is a one-time setup that enables me to provide personalized responses."
                     }
                 },
                 {
@@ -337,7 +337,7 @@ export class SlackService {
             await this.http.post('https://slack.com/api/chat.postMessage', {
                 channel,
                 blocks,
-                text: '🔗 Connect your SmartDoc account to start using Nexo Bot'
+                text: '🔗 Connect your Docomi account to start using Nexo Bot'
             }, {
                 headers: { Authorization: `Bearer ${accessToken}` }
             }).toPromise();

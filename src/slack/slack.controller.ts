@@ -19,7 +19,7 @@ export class SlackController {
     async oauthCallback(@Query() query: OAuthCallbackDto, @Res() res: Response) {
         const result = await this.slackService.exchangeCodeForToken(query.code);
         
-        // Redirect to SmartDoc Admin auth page with slack record id
+        // Redirect to Docomi Admin auth page with slack record id
         const redirectUrl = `http://localhost:8080/auth?slack_id=${result.id}`;
         return res.redirect(redirectUrl);
     }
